@@ -1,5 +1,6 @@
 import 'package:billing_app/core/widgets/input_label.dart';
 import 'package:billing_app/core/widgets/primary_button.dart';
+import 'package:billing_app/core/widgets/product_thumbnail.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -9,9 +10,12 @@ import '../bloc/product_bloc.dart';
 import '../../domain/entities/product.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/utils/app_validators.dart';
+import '../../../../core/utils/barcode_lookup_service.dart';
 
 class AddProductPage extends StatefulWidget {
-  const AddProductPage({super.key});
+  final String? initialBarcode;
+
+  const AddProductPage({super.key, this.initialBarcode});
 
   @override
   State<AddProductPage> createState() => _AddProductPageState();
@@ -27,11 +31,91 @@ class _AddProductPageState extends State<AddProductPage> {
 
   String _unit = ProductUnit.piece;
   bool _isQuickItem = false;
+  Product? _duplicateProduct;
+
+  bool _isLookingUp = false;
+  String _imageUrl = '';
+  String? _lookupSource;
 
   bool get _isWeighted => _unit == ProductUnit.kg;
 
   @override
+  void initState() {
+    super.initState();
+    _barcodeController.addListener(_checkDuplicateBarcode);
+    if (widget.initialBarcode != null &&
+        widget.initialBarcode!.trim().isNotEmpty) {
+      final code = widget.initialBarcode!.trim();
+      _barcodeController.text = code;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _duplicateProduct == null) {
+          _lookupBarcodeOnline(code);
+        }
+      });
+    }
+  }
+
+  void _checkDuplicateBarcode() {
+    final code = _barcodeController.text.trim();
+    if (code.isEmpty) {
+      if (_duplicateProduct != null) {
+        setState(() => _duplicateProduct = null);
+      }
+      return;
+    }
+
+    final products = context.read<ProductBloc>().state.products;
+    final match =
+        products.where((p) => p.barcode.trim() == code).firstOrNull;
+    if (match != _duplicateProduct) {
+      setState(() => _duplicateProduct = match);
+    }
+  }
+
+  Future<void> _lookupBarcodeOnline(String barcode,
+      {bool userTriggered = false}) async {
+    final code = barcode.trim();
+    if (code.length < 6 || _duplicateProduct != null) return;
+
+    setState(() {
+      _isLookingUp = true;
+      _lookupSource = null;
+    });
+
+    final result = await BarcodeLookupService.lookup(
+      code,
+      preferArabic: context.loc.isArabic,
+    );
+
+    if (!mounted) return;
+    setState(() {
+      _isLookingUp = false;
+      if (result != null) {
+        if (_nameController.text.trim().isEmpty || userTriggered) {
+          _nameController.text = result.name;
+        }
+        if (result.imageUrl.isNotEmpty) {
+          _imageUrl = result.imageUrl;
+        }
+        _lookupSource = result.source;
+      }
+    });
+
+    if (userTriggered && result == null && mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(context.tr('onlineLookupNotFound')),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+    }
+  }
+
+  @override
   void dispose() {
+    _barcodeController.removeListener(_checkDuplicateBarcode);
     _barcodeController.dispose();
     _nameController.dispose();
     _priceController.dispose();
@@ -43,7 +127,11 @@ class _AddProductPageState extends State<AddProductPage> {
   Future<void> _scanBarcode() async {
     final result = await context.push<String>('/scanner');
     if (result != null && result.trim().isNotEmpty && mounted) {
-      _barcodeController.text = result.trim();
+      final code = result.trim();
+      _barcodeController.text = code;
+      if (_duplicateProduct == null) {
+        _lookupBarcodeOnline(code);
+      }
     }
   }
 
@@ -64,6 +152,7 @@ class _AddProductPageState extends State<AddProductPage> {
             .firstOrNull;
 
         if (existingProduct != null) {
+          setState(() => _duplicateProduct = existingProduct);
           ScaffoldMessenger.of(context)
             ..hideCurrentSnackBar()
             ..showSnackBar(
@@ -86,10 +175,11 @@ class _AddProductPageState extends State<AddProductPage> {
         stock: _isWeighted ? stock : stock.roundToDouble(),
         unit: _unit,
         isQuickItem: _isQuickItem,
+        imageUrl: _imageUrl,
       );
 
       context.read<ProductBloc>().add(AddProduct(product));
-      context.pop();
+      context.pop(product);
     }
   }
 
@@ -149,7 +239,7 @@ class _AddProductPageState extends State<AddProductPage> {
                 ),
                 const SizedBox(height: 22),
 
-                // Optional Barcode
+                // Optional Barcode + Online Auto-Fill + Scanner
                 InputLabel(text: context.tr('barcodeOptionalLabel')),
                 Row(
                   children: [
@@ -158,10 +248,50 @@ class _AddProductPageState extends State<AddProductPage> {
                         controller: _barcodeController,
                         decoration: InputDecoration(
                           hintText: context.tr('barcodeOptionalHint'),
+                          suffixIcon: _barcodeController.text.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(Icons.clear, size: 18),
+                                  onPressed: () {
+                                    _barcodeController.clear();
+                                    setState(() {
+                                      _imageUrl = '';
+                                      _lookupSource = null;
+                                    });
+                                  },
+                                )
+                              : null,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 8),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF059669).withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: IconButton(
+                        icon: _isLookingUp
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Color(0xFF059669),
+                                ),
+                              )
+                            : const Icon(Icons.auto_awesome_rounded,
+                                color: Color(0xFF059669)),
+                        tooltip: context.tr('autoFillOnline'),
+                        onPressed: _isLookingUp
+                            ? null
+                            : () => _lookupBarcodeOnline(
+                                  _barcodeController.text,
+                                  userTriggered: true,
+                                ),
+                        padding: const EdgeInsets.all(14),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
                     Container(
                       decoration: BoxDecoration(
                         color: primaryColor.withValues(alpha: 0.1),
@@ -177,11 +307,74 @@ class _AddProductPageState extends State<AddProductPage> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  context.tr('tapToScan'),
+                  _isLookingUp
+                      ? context.tr('searchingOnlineCatalog')
+                      : context.tr('autoFillHint'),
                   style: TextStyle(
                       fontSize: 12,
-                      color: primaryColor.withValues(alpha: 0.8)),
+                      color: _isLookingUp
+                          ? const Color(0xFF059669)
+                          : primaryColor.withValues(alpha: 0.8)),
                 ),
+
+                // Instant Duplicate Barcode Detection Banner
+                if (_duplicateProduct != null) ...[
+                  const SizedBox(height: 12),
+                  _buildDuplicateBanner(context, _duplicateProduct!),
+                ],
+
+                // Auto-filled Image & Source Preview
+                if (_imageUrl.isNotEmpty || _lookupSource != null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFECFDF5),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: const Color(0xFF10B981).withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        if (_imageUrl.isNotEmpty) ...[
+                          ProductThumbnail(imageUrl: _imageUrl, size: 54),
+                          const SizedBox(width: 12),
+                        ],
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                context.tr('autoFilledSuccess'),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12,
+                                  color: Color(0xFF047857),
+                                ),
+                              ),
+                              if (_lookupSource != null)
+                                Text(
+                                  _lookupSource!,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: Colors.grey[600],
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        if (_imageUrl.isNotEmpty)
+                          IconButton(
+                            icon: const Icon(Icons.close,
+                                size: 18, color: Colors.grey),
+                            tooltip: context.tr('removeImage'),
+                            onPressed: () => setState(() => _imageUrl = ''),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 22),
 
                 // Product Name
@@ -302,9 +495,106 @@ class _AddProductPageState extends State<AddProductPage> {
         ),
       ),
       bottomNavigationBar: PrimaryButton(
-        onPressed: _submit,
+        onPressed: _duplicateProduct != null ? null : _submit,
         icon: Icons.add_circle,
         label: context.tr('addProduct'),
+      ),
+    );
+  }
+
+  Widget _buildDuplicateBanner(BuildContext context, Product existing) {
+    final stockStr = existing.isWeighted
+        ? '${existing.formatQuantity(existing.stock)} ${context.tr('unitKg')}'
+        : existing.formatQuantity(existing.stock);
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.amber.shade50,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.amber.shade400, width: 1.4),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.info_outline_rounded,
+                  color: Colors.amber.shade900, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  context.tr('duplicateDetectedTitle'),
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                    color: Colors.amber.shade900,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '${existing.name} · ${existing.price.toStringAsFixed(2)} ${context.tr('currency')} · ${context.tr('inStock')}: $stockStr',
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF0F172A),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFB45309),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  icon: const Icon(Icons.edit_rounded, size: 17),
+                  label: Text(
+                    context.tr('editExistingProduct'),
+                    style: const TextStyle(
+                        fontSize: 12, fontWeight: FontWeight.bold),
+                  ),
+                  onPressed: () {
+                    context.pushReplacement(
+                      '/products/edit/${existing.id}',
+                      extra: existing,
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFFB45309),
+                  side: BorderSide(color: Colors.amber.shade700),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                icon: const Icon(Icons.qr_code_scanner, size: 17),
+                label: Text(
+                  context.tr('scanAnother'),
+                  style: const TextStyle(
+                      fontSize: 12, fontWeight: FontWeight.bold),
+                ),
+                onPressed: () {
+                  _barcodeController.clear();
+                  _scanBarcode();
+                },
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

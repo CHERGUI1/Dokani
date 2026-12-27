@@ -13,6 +13,7 @@ import '../../../sales/presentation/bloc/sales_state.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/utils/app_validators.dart';
 import '../../../../core/widgets/primary_button.dart';
+import '../../../../core/widgets/product_thumbnail.dart';
 import '../../domain/entities/cart_item.dart';
 
 const List<BarcodeFormat> _retailBarcodeFormats = [
@@ -126,20 +127,31 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _pushRoute(String path) async {
+  Future<T?> _pushRoute<T>(String path, {Object? extra}) async {
     _isRouteActive = false;
     if (_isFlashOn) {
       setState(() => _isFlashOn = false);
     }
     await _scannerController.stop();
-    if (!mounted) return;
-    await context.push(path);
+    if (!mounted) return null;
+    final result = await context.push<T>(path, extra: extra);
     _isRouteActive = true;
     if (_isCameraOn && mounted) {
       await _scannerController.start();
       if (_zoomLevelIndex > 0) {
         _scannerController.setZoomScale(_zoomScales[_zoomLevelIndex]);
       }
+    }
+    return result;
+  }
+
+  Future<void> _openQuickAddForMissingBarcode(String missingBarcode) async {
+    final created = await _pushRoute<Product>(
+      '/products/add',
+      extra: missingBarcode,
+    );
+    if (created != null && mounted) {
+      await _handleProductTap(context, created, showAddedSnackbar: true);
     }
   }
 
@@ -304,13 +316,30 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               if (state.error != null && !state.saleSuccess) {
                 final isWarning = state.error == 'stockWarning' ||
                     state.error == 'outOfStockWarning';
+                final isNotFound = state.error!.startsWith('barcodeNotFound:');
+                final missingCode = isNotFound
+                    ? state.error!.substring('barcodeNotFound:'.length)
+                    : null;
+
                 ScaffoldMessenger.of(context)
                   ..hideCurrentSnackBar()
                   ..showSnackBar(
                     SnackBar(
-                      content: Text(_resolveErrorMessage(context, state.error!)),
+                      content:
+                          Text(_resolveErrorMessage(context, state.error!)),
                       backgroundColor: isWarning ? Colors.orange : Colors.red,
                       behavior: SnackBarBehavior.floating,
+                      duration: Duration(seconds: isNotFound ? 4 : 3),
+                      action: isNotFound && missingCode != null
+                          ? SnackBarAction(
+                              label: context.tr('quickAddAction'),
+                              textColor: Colors.white,
+                              backgroundColor:
+                                  Colors.black.withValues(alpha: 0.25),
+                              onPressed: () =>
+                                  _openQuickAddForMissingBarcode(missingCode),
+                            )
+                          : null,
                     ),
                   );
               }
@@ -1008,6 +1037,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
+          if (item.product.imageUrl.isNotEmpty) ...[
+            ProductThumbnail(imageUrl: item.product.imageUrl, size: 42),
+            const SizedBox(width: 10),
+          ],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1746,6 +1779,12 @@ class _ProductSearchSheetState extends State<_ProductSearchSheet> {
                         ],
                       ),
                       child: ListTile(
+                        leading: product.imageUrl.isNotEmpty
+                            ? ProductThumbnail(
+                                imageUrl: product.imageUrl,
+                                size: 44,
+                              )
+                            : null,
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 14,
                           vertical: 4,

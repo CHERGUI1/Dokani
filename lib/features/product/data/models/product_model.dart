@@ -29,6 +29,9 @@ class ProductModel extends Product {
   @override
   @HiveField(7)
   final bool isQuickItem;
+  @override
+  @HiveField(8)
+  final String imageUrl;
 
   const ProductModel({
     required this.id,
@@ -39,6 +42,7 @@ class ProductModel extends Product {
     this.costPrice = 0.0,
     this.unit = ProductUnit.piece,
     this.isQuickItem = false,
+    this.imageUrl = '',
   }) : super(
           id: id,
           name: name,
@@ -48,6 +52,7 @@ class ProductModel extends Product {
           stock: stock,
           unit: unit,
           isQuickItem: isQuickItem,
+          imageUrl: imageUrl,
         );
 
   factory ProductModel.fromEntity(Product product) {
@@ -60,6 +65,7 @@ class ProductModel extends Product {
       stock: product.stock,
       unit: product.unit,
       isQuickItem: product.isQuickItem,
+      imageUrl: product.imageUrl,
     );
   }
 
@@ -73,6 +79,7 @@ class ProductModel extends Product {
       stock: stock,
       unit: unit,
       isQuickItem: isQuickItem,
+      imageUrl: imageUrl,
     );
   }
 }

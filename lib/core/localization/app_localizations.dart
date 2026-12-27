@@ -321,6 +321,16 @@ class AppLocalizations {
       'logProductAdded': 'إضافة منتج',
       'logProductUpdated': 'تعديل منتج',
       'logProductDeleted': 'حذف منتج',
+      'duplicateDetectedTitle': 'هذا المنتج مسجّل مسبقاً!',
+      'editExistingProduct': 'تعديل / زيادة المخزون',
+      'scanAnother': 'مسح آخر',
+      'quickAddAction': 'إضافة +',
+      'autoFillOnline': 'ملء الاسم والصورة تلقائياً',
+      'searchingOnlineCatalog': 'جارٍ البحث في قاعدة المنتجات بالباركود...',
+      'autoFillHint': 'امسح الباركود أو اضغط ✨ لملء الاسم والصورة تلقائياً (عند توفر الإنترنت)',
+      'autoFilledSuccess': 'تم العثور على المنتج وملء بياناته تلقائياً!',
+      'onlineLookupNotFound': 'لم يُعثر على هذا الباركود في القاعدة العالمية؛ أدخل الاسم يدوياً.',
+      'removeImage': 'إزالة الصورة',
     },
     'fr': {
       // General & Currency
@@ -632,6 +642,16 @@ class AppLocalizations {
       'logProductAdded': 'Produit ajouté',
       'logProductUpdated': 'Produit modifié',
       'logProductDeleted': 'Produit supprimé',
+      'duplicateDetectedTitle': 'Ce produit existe déjà !',
+      'editExistingProduct': 'Modifier / Ajouter stock',
+      'scanAnother': 'Scanner autre',
+      'quickAddAction': 'Ajouter +',
+      'autoFillOnline': 'Remplir nom & image automatiquement',
+      'searchingOnlineCatalog': 'Recherche du produit dans la base en ligne...',
+      'autoFillHint': 'Scannez ou appuyez sur ✨ pour remplir nom & image (si connecté)',
+      'autoFilledSuccess': 'Produit trouvé et rempli automatiquement !',
+      'onlineLookupNotFound': 'Code-barres introuvable en ligne ; saisissez le nom manuellement.',
+      'removeImage': 'Retirer l\'image',
     },
   };
 

@@ -74,6 +74,7 @@ class ProductRepositoryImpl implements ProductRepository {
         stock: product.stock,
         unit: product.unit,
         isQuickItem: product.isQuickItem,
+        imageUrl: product.imageUrl.trim(),
       );
       await box.put(model.id, model);
       return const Right(null);
@@ -107,6 +108,7 @@ class ProductRepositoryImpl implements ProductRepository {
         stock: product.stock,
         unit: product.unit,
         isQuickItem: product.isQuickItem,
+        imageUrl: product.imageUrl.trim(),
       );
       await box.put(model.id, model);
       return const Right(null);

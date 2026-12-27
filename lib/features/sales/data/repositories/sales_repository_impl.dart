@@ -73,6 +73,7 @@ class SalesRepositoryImpl implements SalesRepository {
             stock: product.stock + item.quantity,
             unit: product.unit,
             isQuickItem: product.isQuickItem,
+            imageUrl: product.imageUrl,
           );
           await productBox.put(restored.id, restored);
         }

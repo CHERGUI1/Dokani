@@ -1,4 +1,4 @@
-// GENERATED CODE - MAINTAINED WITH BACKWARD COMPATIBILITY FOR OLD INT STOCK RECORDS
+// GENERATED CODE - MAINTAINED WITH BACKWARD COMPATIBILITY FOR OLD RECORDS
 
 part of 'product_model.dart';
 
@@ -25,13 +25,14 @@ class ProductModelAdapter extends TypeAdapter<ProductModel> {
       costPrice: (fields[5] as num?)?.toDouble() ?? 0.0,
       unit: (fields[6] as String?) ?? ProductUnit.piece,
       isQuickItem: (fields[7] as bool?) ?? false,
+      imageUrl: (fields[8] as String?) ?? '',
     );
   }
 
   @override
   void write(BinaryWriter writer, ProductModel obj) {
     writer
-      ..writeByte(8)
+      ..writeByte(9)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -47,7 +48,9 @@ class ProductModelAdapter extends TypeAdapter<ProductModel> {
       ..writeByte(6)
       ..write(obj.unit)
       ..writeByte(7)
-      ..write(obj.isQuickItem);
+      ..write(obj.isQuickItem)
+      ..writeByte(8)
+      ..write(obj.imageUrl);
   }
 
   @override

@@ -14,6 +14,7 @@ class Product extends Equatable {
   final double stock;
   final String unit;
   final bool isQuickItem;
+  final String imageUrl;
 
   const Product({
     required this.id,
@@ -24,6 +25,7 @@ class Product extends Equatable {
     this.stock = 0.0,
     this.unit = ProductUnit.piece,
     this.isQuickItem = false,
+    this.imageUrl = '',
   });
 
   bool get isWeighted => unit == ProductUnit.kg;
@@ -49,6 +51,7 @@ class Product extends Equatable {
     double? stock,
     String? unit,
     bool? isQuickItem,
+    String? imageUrl,
   }) {
     return Product(
       id: id ?? this.id,
@@ -59,6 +62,7 @@ class Product extends Equatable {
       stock: stock ?? this.stock,
       unit: unit ?? this.unit,
       isQuickItem: isQuickItem ?? this.isQuickItem,
+      imageUrl: imageUrl ?? this.imageUrl,
     );
   }
 
@@ -72,5 +76,6 @@ class Product extends Equatable {
         stock,
         unit,
         isQuickItem,
+        imageUrl,
       ];
 }

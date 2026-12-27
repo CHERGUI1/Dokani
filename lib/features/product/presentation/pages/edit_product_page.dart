@@ -1,5 +1,6 @@
 import 'package:billing_app/core/widgets/input_label.dart';
 import 'package:billing_app/core/widgets/primary_button.dart';
+import 'package:billing_app/core/widgets/product_thumbnail.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -26,6 +27,7 @@ class _EditProductPageState extends State<EditProductPage> {
   late final TextEditingController _stockController;
   late String _unit;
   late bool _isQuickItem;
+  late String _imageUrl;
 
   bool get _isWeighted => _unit == ProductUnit.kg;
 
@@ -34,6 +36,7 @@ class _EditProductPageState extends State<EditProductPage> {
     super.initState();
     _unit = widget.product.unit;
     _isQuickItem = widget.product.isQuickItem;
+    _imageUrl = widget.product.imageUrl;
     _barcodeController = TextEditingController(text: widget.product.barcode);
     _nameController = TextEditingController(text: widget.product.name);
     _priceController =
@@ -104,6 +107,7 @@ class _EditProductPageState extends State<EditProductPage> {
         stock: _isWeighted ? stock : stock.roundToDouble(),
         unit: _unit,
         isQuickItem: _isQuickItem,
+        imageUrl: _imageUrl,
       );
 
       context.read<ProductBloc>().add(UpdateProduct(updatedProduct));
@@ -137,6 +141,26 @@ class _EditProductPageState extends State<EditProductPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 InputLabel(text: context.tr('unitTypeLabel')),
+                if (_imageUrl.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: Row(
+                      children: [
+                        ProductThumbnail(imageUrl: _imageUrl, size: 64),
+                        const SizedBox(width: 12),
+                        TextButton.icon(
+                          onPressed: () => setState(() => _imageUrl = ''),
+                          icon: const Icon(Icons.delete_outline,
+                              color: Colors.red, size: 18),
+                          label: Text(
+                            context.tr('removeImage'),
+                            style: const TextStyle(color: Colors.red),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 Row(
                   children: [
                     Expanded(

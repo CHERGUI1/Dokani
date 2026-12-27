@@ -51,7 +51,10 @@ final router = GoRouter(
       routes: [
         GoRoute(
           path: 'add',
-          builder: (context, state) => const AddProductPage(),
+          builder: (context, state) {
+            final initialBarcode = state.extra as String?;
+            return AddProductPage(initialBarcode: initialBarcode);
+          },
         ),
         GoRoute(
           path: 'edit/:id',

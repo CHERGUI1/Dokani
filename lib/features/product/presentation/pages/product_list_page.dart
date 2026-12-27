@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../bloc/product_bloc.dart';
 import '../../domain/entities/product.dart';
 import '../../../../core/localization/app_localizations.dart';
+import '../../../../core/widgets/product_thumbnail.dart';
 
 class ProductListPage extends StatefulWidget {
   const ProductListPage({super.key});
@@ -214,6 +215,13 @@ class _ProductListPageState extends State<ProductListPage> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
+                          if (product.imageUrl.isNotEmpty) ...[
+                            ProductThumbnail(
+                              imageUrl: product.imageUrl,
+                              size: 50,
+                            ),
+                            const SizedBox(width: 12),
+                          ],
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
