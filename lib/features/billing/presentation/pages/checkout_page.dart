@@ -5,6 +5,10 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/utils/app_validators.dart';
 import '../../../../core/utils/printer_helper.dart';
+import '../../../credit/domain/entities/credit_customer.dart';
+import '../../../credit/presentation/bloc/credit_bloc.dart';
+import '../../../credit/presentation/bloc/credit_event.dart';
+import '../../../credit/presentation/bloc/credit_state.dart';
 import '../../../product/presentation/bloc/product_bloc.dart';
 import '../../../sales/presentation/bloc/sales_bloc.dart';
 import '../../../sales/presentation/bloc/sales_event.dart';
@@ -110,6 +114,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
           if (state.saleSuccess) {
             context.read<ProductBloc>().add(LoadProducts());
             context.read<SalesBloc>().add(LoadSalesEvent());
+            context.read<CreditBloc>().add(LoadCreditsEvent());
             context.read<BillingBloc>().add(ResetSaleStatusEvent());
 
             final hasPrintWarning = state.error == 'printFailedStockSaved';
@@ -473,7 +478,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                                           primaryColor.withValues(alpha: 0.6),
                                       width: 1.5,
                                     ),
-                                    minimumSize: const Size.fromHeight(48),
+                                    minimumSize: const Size.fromHeight(46),
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(14),
                                     ),
@@ -504,12 +509,46 @@ class _CheckoutPageState extends State<CheckoutPage> {
                                   label: Text(
                                     context.tr('confirmSaleOnly'),
                                     style: const TextStyle(
-                                      fontSize: 15,
+                                      fontSize: 14,
                                       fontWeight: FontWeight.bold,
                                     ),
                                   ),
                                 ),
                                 const SizedBox(height: 8),
+                                OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: const Color(0xFFB45309),
+                                    side: BorderSide(
+                                      color: const Color(0xFFB45309)
+                                          .withValues(alpha: 0.55),
+                                      width: 1.5,
+                                    ),
+                                    minimumSize: const Size.fromHeight(46),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                  ),
+                                  onPressed: (billingState.isProcessing ||
+                                          billingState.cartItems.isEmpty)
+                                      ? null
+                                      : () => _openCreditCheckoutSheet(
+                                            context,
+                                            finalTotal: finalTotal,
+                                            discountAmount: discountAmount,
+                                          ),
+                                  icon: const Icon(
+                                    Icons.menu_book_rounded,
+                                    size: 19,
+                                  ),
+                                  label: Text(
+                                    context.tr('recordAsCredit'),
+                                    style: const TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
                               ],
                             ),
                           ),
@@ -856,6 +895,32 @@ class _CheckoutPageState extends State<CheckoutPage> {
     );
   }
 
+  Future<void> _openCreditCheckoutSheet(
+    BuildContext context, {
+    required double finalTotal,
+    required double discountAmount,
+  }) async {
+    context.read<CreditBloc>().add(LoadCreditsEvent());
+    final res = await showModalBottomSheet<
+        ({CreditCustomer customer, double advancePaid})>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _CreditCheckoutSheet(invoiceTotal: finalTotal),
+    );
+    if (res != null && context.mounted) {
+      context.read<BillingBloc>().add(
+            ConfirmSaleEvent(
+              withPrint: false,
+              discountAmount: discountAmount,
+              amountPaid: res.advancePaid,
+              creditCustomerId: res.customer.id,
+              creditCustomerName: res.customer.name,
+            ),
+          );
+    }
+  }
+
   void _submitSale(
     BuildContext context, {
     required bool withPrint,
@@ -931,6 +996,384 @@ class _CheckoutPageState extends State<CheckoutPage> {
           fontSize: isSubtitle ? 12 : 13,
           fontWeight: isBold ? FontWeight.bold : FontWeight.w500,
           color: isSubtitle ? Colors.grey[600] : Colors.black87,
+        ),
+      ),
+    );
+  }
+}
+
+class _CreditCheckoutSheet extends StatefulWidget {
+  final double invoiceTotal;
+
+  const _CreditCheckoutSheet({required this.invoiceTotal});
+
+  @override
+  State<_CreditCheckoutSheet> createState() => _CreditCheckoutSheetState();
+}
+
+class _CreditCheckoutSheetState extends State<_CreditCheckoutSheet> {
+  final _searchController = TextEditingController();
+  final _advanceController = TextEditingController();
+  final _newNameController = TextEditingController();
+  final _newPhoneController = TextEditingController();
+
+  String _query = '';
+  CreditCustomer? _selectedCustomer;
+  double _advancePaid = 0.0;
+  bool _creatingNew = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _searchController.addListener(() {
+      setState(() => _query = _searchController.text.trim().toLowerCase());
+    });
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    _advanceController.dispose();
+    _newNameController.dispose();
+    _newPhoneController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _createNewCustomerAndSelect() async {
+    final name = _newNameController.text.trim();
+    if (name.isEmpty) return;
+    final repo = context.read<CreditBloc>().repository;
+    final res = await repo.addCustomer(
+      name: name,
+      phone: _newPhoneController.text.trim(),
+    );
+    res.fold((_) {}, (created) {
+      if (mounted) {
+        context.read<CreditBloc>().add(LoadCreditsEvent());
+        setState(() {
+          _selectedCustomer = created;
+          _creatingNew = false;
+          _newNameController.clear();
+          _newPhoneController.clear();
+        });
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const amber = Color(0xFFB45309);
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final remainingCredit =
+        (widget.invoiceTotal - _advancePaid).clamp(0.0, widget.invoiceTotal);
+
+    return Container(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.of(context).size.height * 0.85,
+      ),
+      padding: EdgeInsets.only(bottom: bottomInset),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 44,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.withValues(alpha: 0.3),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              Row(
+                children: [
+                  const Icon(Icons.menu_book_rounded, color: amber),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      context.tr('selectCreditCustomer'),
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () =>
+                        setState(() => _creatingNew = !_creatingNew),
+                    icon: Icon(
+                      _creatingNew ? Icons.close : Icons.person_add_alt_1,
+                      size: 17,
+                      color: amber,
+                    ),
+                    label: Text(
+                      _creatingNew
+                          ? context.tr('cancel')
+                          : context.tr('addCustomer'),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: amber,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+
+              // Inline quick add customer form
+              if (_creatingNew) ...[
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFFBEB),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: amber.withValues(alpha: 0.3)),
+                  ),
+                  child: Column(
+                    children: [
+                      TextField(
+                        controller: _newNameController,
+                        autofocus: true,
+                        decoration: InputDecoration(
+                          labelText: context.tr('customerNameLabel'),
+                          hintText: context.tr('customerNameHint'),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: _newPhoneController,
+                        keyboardType: TextInputType.phone,
+                        decoration: InputDecoration(
+                          labelText: context.tr('customerPhoneLabel'),
+                          hintText: '0612345678',
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: amber,
+                            foregroundColor: Colors.white,
+                          ),
+                          onPressed: _createNewCustomerAndSelect,
+                          child: Text(context.tr('save')),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ] else ...[
+                TextField(
+                  controller: _searchController,
+                  decoration: InputDecoration(
+                    hintText: context.tr('searchCustomerHint'),
+                    prefixIcon: const Icon(Icons.search, size: 20),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 10),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Flexible(
+                  child: BlocBuilder<CreditBloc, CreditState>(
+                    builder: (context, creditState) {
+                      final filtered = creditState.customers.where((c) {
+                        if (_query.isEmpty) return true;
+                        return c.name.toLowerCase().contains(_query) ||
+                            c.phone.toLowerCase().contains(_query);
+                      }).toList();
+
+                      if (filtered.isEmpty) {
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 22),
+                          child: Center(
+                            child: Text(
+                              context.tr('noCreditCustomers'),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                  fontSize: 13, color: Colors.grey[600]),
+                            ),
+                          ),
+                        );
+                      }
+
+                      return ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: filtered.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 6),
+                        itemBuilder: (_, idx) {
+                          final c = filtered[idx];
+                          final isSelected = _selectedCustomer?.id == c.id;
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () =>
+                                setState(() => _selectedCustomer = c),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 10),
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? const Color(0xFFFFFBEB)
+                                    : Colors.grey[50],
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: isSelected
+                                      ? amber
+                                      : Colors.grey[200]!,
+                                  width: isSelected ? 1.5 : 1,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    isSelected
+                                        ? Icons.check_circle
+                                        : Icons.person_outline,
+                                    color: isSelected
+                                        ? amber
+                                        : Colors.grey[500],
+                                    size: 20,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          c.name,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 14,
+                                          ),
+                                        ),
+                                        if (c.phone.isNotEmpty)
+                                          Text(
+                                            c.phone,
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              color: Colors.grey[600],
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                  Directionality(
+                                    textDirection: TextDirection.ltr,
+                                    child: Text(
+                                      '${c.balance.toStringAsFixed(2)} ${context.tr('currency')}',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 12,
+                                        color: c.balance > 0
+                                            ? const Color(0xFFDC2626)
+                                            : Colors.green[700],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
+
+              const SizedBox(height: 12),
+              // Optional Advance Paid Right Now
+              TextField(
+                controller: _advanceController,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                onChanged: (val) {
+                  setState(() {
+                    _advancePaid = (AppValidators.parsePrice(val) ?? 0.0)
+                        .clamp(0.0, widget.invoiceTotal);
+                  });
+                },
+                decoration: InputDecoration(
+                  labelText: context.tr('advancePaidOptional'),
+                  hintText: '0.00',
+                  prefixText: '${context.tr('currency')} ',
+                ),
+              ),
+              const SizedBox(height: 10),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFFBEB),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: amber.withValues(alpha: 0.3)),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      context.tr('debtToRecord'),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                        color: amber,
+                      ),
+                    ),
+                    Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Text(
+                        '${remainingCredit.toStringAsFixed(2)} ${context.tr('currency')}',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w900,
+                          fontSize: 17,
+                          color: amber,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: amber,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size.fromHeight(48),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                icon: const Icon(Icons.check_circle_outline, size: 19),
+                label: Text(
+                  context.tr('confirmCreditSale'),
+                  style: const TextStyle(
+                      fontSize: 15, fontWeight: FontWeight.bold),
+                ),
+                onPressed: _selectedCustomer == null
+                    ? null
+                    : () => Navigator.pop(
+                          context,
+                          (
+                            customer: _selectedCustomer!,
+                            advancePaid: _advancePaid,
+                          ),
+                        ),
+              ),
+            ],
+          ),
         ),
       ),
     );

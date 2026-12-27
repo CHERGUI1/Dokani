@@ -3,6 +3,9 @@ import 'package:equatable/equatable.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../domain/entities/cart_item.dart';
+import 'package:billing_app/features/audit_log/data/repositories/audit_log_repository.dart';
+import 'package:billing_app/features/audit_log/domain/entities/audit_log_entry.dart';
+import 'package:billing_app/features/credit/domain/repositories/credit_repository.dart';
 import 'package:billing_app/features/product/domain/entities/product.dart';
 import 'package:billing_app/features/product/domain/usecases/product_usecases.dart';
 import 'package:billing_app/features/sales/domain/entities/sale.dart';
@@ -18,12 +21,16 @@ class BillingBloc extends Bloc<BillingEvent, BillingState> {
   final GetProductByIdUseCase getProductByIdUseCase;
   final UpdateProductUseCase updateProductUseCase;
   final SaveSaleUseCase saveSaleUseCase;
+  final CreditRepository? creditRepository;
+  final AuditLogRepository? auditLogRepository;
 
   BillingBloc({
     required this.getProductByBarcodeUseCase,
     required this.getProductByIdUseCase,
     required this.updateProductUseCase,
     required this.saveSaleUseCase,
+    this.creditRepository,
+    this.auditLogRepository,
   }) : super(const BillingState()) {
     on<ScanBarcodeEvent>(_onScanBarcode);
     on<AddProductToCartEvent>(_onAddProductToCart);
@@ -234,6 +241,12 @@ class BillingBloc extends Bloc<BillingEvent, BillingState> {
       }
     }
 
+    final isCreditSale =
+        event.creditCustomerId != null && event.creditCustomerId!.isNotEmpty;
+    final creditAmount = isCreditSale
+        ? (totalAmount - amountPaid).clamp(0.0, totalAmount)
+        : 0.0;
+
     // 2. Persist sale invoice in local database
     final saleRecord = Sale(
       id: const Uuid().v4(),
@@ -255,6 +268,9 @@ class BillingBloc extends Bloc<BillingEvent, BillingState> {
       discountAmount: clampedDiscount,
       amountPaid: amountPaid,
       changeGiven: changeGiven,
+      isCreditSale: isCreditSale,
+      customerName: event.creditCustomerName ?? '',
+      creditAmount: creditAmount,
     );
 
     final savedSaleResult = await saveSaleUseCase(saleRecord);
@@ -263,6 +279,46 @@ class BillingBloc extends Bloc<BillingEvent, BillingState> {
       (_) {},
       (saved) => invoiceNumber = saved.invoiceNumber,
     );
+
+    // 2b. Record customer debt if this is a credit sale
+    if (isCreditSale && creditAmount > 0 && creditRepository != null) {
+      await creditRepository!.recordDebt(
+        customerId: event.creditCustomerId!,
+        amount: creditAmount,
+        note: event.creditNote ?? '',
+        saleId: saleRecord.id,
+        invoiceNumber: invoiceNumber,
+      );
+    }
+
+    // 2c. Append immutable audit log entry for manual reconciliation
+    if (auditLogRepository != null) {
+      final itemsSummary = soldItems
+          .map((i) =>
+              '${i.formattedQuantity()} × ${i.product.name} (${i.total.toStringAsFixed(2)} DH)')
+          .join(' • ');
+      final parts = <String>[
+        itemsSummary,
+        if (clampedDiscount > 0)
+          'Remise: -${clampedDiscount.toStringAsFixed(2)} DH',
+        if (isCreditSale)
+          'Client: ${event.creditCustomerName ?? ''} | Avance: ${amountPaid.toStringAsFixed(2)} DH | Crédit: ${creditAmount.toStringAsFixed(2)} DH'
+        else if (amountPaid > 0)
+          'Reçu: ${amountPaid.toStringAsFixed(2)} DH | Monnaie: ${changeGiven.toStringAsFixed(2)} DH',
+      ];
+      await auditLogRepository!.append(
+        type: isCreditSale
+            ? AuditEventType.saleCredit
+            : AuditEventType.saleCash,
+        title: isCreditSale
+            ? '#${invoiceNumber ?? '-'} · ${event.creditCustomerName ?? ''}'
+            : '#${invoiceNumber ?? '-'}',
+        details: parts.join('\n'),
+        amount: isCreditSale ? creditAmount : totalAmount,
+        referenceId: saleRecord.id,
+        invoiceNumber: invoiceNumber,
+      );
+    }
 
     // 3. If printing requested, attempt to print without blocking the sale
     bool printed = false;

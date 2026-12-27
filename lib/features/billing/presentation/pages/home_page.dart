@@ -441,6 +441,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     Row(
                       children: [
                         _buildOverlayButton(
+                          icon: Icons.menu_book_rounded,
+                          onPressed: () => _pushRoute('/credits'),
+                        ),
+                        const SizedBox(width: 6),
+                        _buildOverlayButton(
                           icon: Icons.bar_chart_rounded,
                           onPressed: () => _pushRoute('/sales'),
                         ),

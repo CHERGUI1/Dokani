@@ -541,6 +541,20 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
                 _buildDivider(),
                 _buildListItem(
+                  icon: Icons.menu_book_rounded,
+                  title: context.tr('creditBook'),
+                  subtitle: context.tr('creditBookSub'),
+                  onTap: () => context.push('/credits'),
+                ),
+                _buildDivider(),
+                _buildListItem(
+                  icon: Icons.history_rounded,
+                  title: context.tr('auditLogTitle'),
+                  subtitle: context.tr('auditLogSub'),
+                  onTap: () => context.push('/audit-log'),
+                ),
+                _buildDivider(),
+                _buildListItem(
                   icon: Icons.qr_code_scanner,
                   title: context.tr('productsMenu'),
                   subtitle: context.tr('productsMenuSub'),

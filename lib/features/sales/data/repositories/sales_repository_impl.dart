@@ -1,6 +1,8 @@
 import 'package:fpdart/fpdart.dart';
 import '../../../../core/data/hive_database.dart';
 import '../../../../core/error/failure.dart';
+import '../../../audit_log/data/repositories/audit_log_repository.dart';
+import '../../../audit_log/domain/entities/audit_log_entry.dart';
 import '../../../product/data/models/product_model.dart';
 import '../../domain/entities/sale.dart';
 import '../../domain/repositories/sales_repository.dart';
@@ -8,6 +10,9 @@ import '../models/sale_model.dart';
 
 class SalesRepositoryImpl implements SalesRepository {
   static const String _invoiceCounterKey = 'last_invoice_number';
+  final AuditLogRepository? auditLogRepository;
+
+  SalesRepositoryImpl({this.auditLogRepository});
 
   @override
   Future<Either<Failure, List<Sale>>> getSales() async {
@@ -84,8 +89,27 @@ class SalesRepositoryImpl implements SalesRepository {
         amountPaid: existing.amountPaid,
         changeGiven: existing.changeGiven,
         isCancelled: true,
+        isCreditSale: existing.isCreditSale,
+        customerName: existing.customerName,
+        creditAmount: existing.creditAmount,
       );
       await salesBox.put(cancelled.id, cancelled);
+
+      if (auditLogRepository != null) {
+        final itemsStr = existing.items
+            .map((i) => '${i.formattedQuantity()} × ${i.productName}')
+            .join(' • ');
+        await auditLogRepository!.append(
+          type: AuditEventType.saleCancelled,
+          title: '#${existing.invoiceNumber}',
+          details:
+              '${existing.totalAmount.toStringAsFixed(2)} DH\n$itemsStr',
+          amount: existing.totalAmount,
+          referenceId: existing.id,
+          invoiceNumber: existing.invoiceNumber,
+        );
+      }
+
       return const Right(null);
     } catch (e) {
       return Left(CacheFailure(e.toString()));

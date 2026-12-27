@@ -63,6 +63,9 @@ class Sale extends Equatable {
   final double amountPaid;
   final double changeGiven;
   final bool isCancelled;
+  final bool isCreditSale;
+  final String customerName;
+  final double creditAmount;
 
   const Sale({
     required this.id,
@@ -75,6 +78,9 @@ class Sale extends Equatable {
     this.amountPaid = 0.0,
     this.changeGiven = 0.0,
     this.isCancelled = false,
+    this.isCreditSale = false,
+    this.customerName = '',
+    this.creditAmount = 0.0,
   });
 
   double get subtotal => totalAmount + discountAmount;
@@ -91,6 +97,9 @@ class Sale extends Equatable {
     double? amountPaid,
     double? changeGiven,
     bool? isCancelled,
+    bool? isCreditSale,
+    String? customerName,
+    double? creditAmount,
   }) {
     return Sale(
       id: id ?? this.id,
@@ -103,6 +112,9 @@ class Sale extends Equatable {
       amountPaid: amountPaid ?? this.amountPaid,
       changeGiven: changeGiven ?? this.changeGiven,
       isCancelled: isCancelled ?? this.isCancelled,
+      isCreditSale: isCreditSale ?? this.isCreditSale,
+      customerName: customerName ?? this.customerName,
+      creditAmount: creditAmount ?? this.creditAmount,
     );
   }
 
@@ -118,5 +130,8 @@ class Sale extends Equatable {
         amountPaid,
         changeGiven,
         isCancelled,
+        isCreditSale,
+        customerName,
+        creditAmount,
       ];
 }

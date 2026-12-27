@@ -18,6 +18,14 @@
 - **Product & Stock Intelligence**: Track **Top Sellers**, **Most Profitable** products, and **Slow/Zero-Sale** items, alongside live retail/cost inventory valuation and low-stock / out-of-stock alerts.
 - **Invoice Management**: Sequential invoice numbering, full itemized receipt history, and one-tap **Invoice Cancellation** with automatic stock restoration.
 
+### 📓 Credit Book (*Carnet de Crédit* / دفتر الكريدي)
+- Track customer debts, partial advance payments at checkout, and full/partial repayments with a complete per-customer ledger history.
+- Live summary of total outstanding debt, active debtors count, and daily collections.
+
+### 🧾 Immutable Audit & Activity Log (سجل العمليات والفواتير)
+- Automatically logs every cash sale, credit sale, invoice cancellation, debt repayment, manual debt, and product price/stock edit with exact timestamps (`HH:mm:ss`).
+- Includes category filters, search, manual reconciliation totals, and one-tap clipboard text export.
+
 ### 🖨️ Bluetooth Thermal Printing (Arabic & French)
 - Direct ESC/POS Bluetooth printing (`print_bluetooth_thermal`) using **1-bit raster bitmap rendering (`GS v 0`)**, ensuring crisp **Arabic (RTL with proper ligatures)** and **French** receipts on both **58mm** and **80mm** thermal printers.
 - Dedicated printer picker, live connection status, and localized test print.
@@ -53,7 +61,9 @@ lib/
 │   ├── utils/                 # PrinterHelper (ESC/POS raster), AppValidators
 │   └── service_locator.dart   # GetIt dependency injection
 └── features/
+    ├── audit_log/             # Immutable invoice, credit & product audit journal
     ├── billing/               # Live scanner, Smart Quick Bar, cart, checkout, Remise
+    ├── credit/                # Customer credit book (Carnet de Crédit) & repayments
     ├── product/               # Inventory CRUD (piece/kg, optional barcode, cost price)
     ├── sales/                 # Invoice persistence, profit analytics, custom charts
     ├── settings/              # Bluetooth printer picker, paper width, preferences

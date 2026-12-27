@@ -8,7 +8,10 @@ import 'core/data/hive_database.dart';
 import 'core/localization/app_localizations.dart';
 import 'core/service_locator.dart' as di;
 import 'core/theme/app_theme.dart';
+import 'features/audit_log/presentation/bloc/audit_log_cubit.dart';
 import 'features/billing/presentation/bloc/billing_bloc.dart';
+import 'features/credit/presentation/bloc/credit_bloc.dart';
+import 'features/credit/presentation/bloc/credit_event.dart';
 import 'features/product/presentation/bloc/product_bloc.dart';
 import 'features/sales/presentation/bloc/sales_bloc.dart';
 import 'features/sales/presentation/bloc/sales_event.dart';
@@ -41,6 +44,10 @@ class MyApp extends StatelessWidget {
             create: (context) => di.sl<BillingBloc>()),
         BlocProvider<SalesBloc>(
             create: (context) => di.sl<SalesBloc>()..add(LoadSalesEvent())),
+        BlocProvider<CreditBloc>(
+            create: (context) => di.sl<CreditBloc>()..add(LoadCreditsEvent())),
+        BlocProvider<AuditLogCubit>(
+            create: (context) => di.sl<AuditLogCubit>()..loadLogs()),
         BlocProvider<PrinterBloc>(
             create: (context) => di.sl<PrinterBloc>()..add(InitPrinterEvent())),
       ],

@@ -1,5 +1,10 @@
 import 'package:get_it/get_it.dart';
+import '../features/audit_log/data/repositories/audit_log_repository.dart';
+import '../features/audit_log/presentation/bloc/audit_log_cubit.dart';
 import '../features/billing/presentation/bloc/billing_bloc.dart';
+import '../features/credit/data/repositories/credit_repository_impl.dart';
+import '../features/credit/domain/repositories/credit_repository.dart';
+import '../features/credit/presentation/bloc/credit_bloc.dart';
 import '../features/product/data/repositories/product_repository_impl.dart';
 import '../features/product/domain/repositories/product_repository.dart';
 import '../features/product/domain/usecases/product_usecases.dart';
@@ -19,6 +24,10 @@ import '../features/settings/presentation/bloc/printer_bloc.dart';
 final sl = GetIt.instance;
 
 Future<void> init() async {
+  // Audit Log
+  sl.registerLazySingleton(() => AuditLogRepository());
+  sl.registerFactory(() => AuditLogCubit(repository: sl()));
+
   // Blocs
   sl.registerFactory(
     () => ProductBloc(
@@ -26,6 +35,7 @@ Future<void> init() async {
       addProductUseCase: sl(),
       updateProductUseCase: sl(),
       deleteProductUseCase: sl(),
+      auditLogRepository: sl(),
     ),
   );
 
@@ -35,6 +45,8 @@ Future<void> init() async {
       getProductByIdUseCase: sl(),
       updateProductUseCase: sl(),
       saveSaleUseCase: sl(),
+      creditRepository: sl(),
+      auditLogRepository: sl(),
     ),
   );
 
@@ -42,6 +54,12 @@ Future<void> init() async {
     () => SalesBloc(
       getSalesUseCase: sl(),
       cancelSaleUseCase: sl(),
+    ),
+  );
+
+  sl.registerFactory(
+    () => CreditBloc(
+      repository: sl(),
     ),
   );
 
@@ -76,7 +94,12 @@ Future<void> init() async {
   sl.registerLazySingleton(() => CancelSaleUseCase(sl()));
 
   sl.registerLazySingleton<SalesRepository>(
-    () => SalesRepositoryImpl(),
+    () => SalesRepositoryImpl(auditLogRepository: sl()),
+  );
+
+  // Features - Credit Book
+  sl.registerLazySingleton<CreditRepository>(
+    () => CreditRepositoryImpl(auditLogRepository: sl()),
   );
 
   // Features - Shop

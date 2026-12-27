@@ -52,6 +52,9 @@ class SaleModel {
   final double amountPaid;
   final double changeGiven;
   final bool isCancelled;
+  final bool isCreditSale;
+  final String customerName;
+  final double creditAmount;
 
   const SaleModel({
     required this.id,
@@ -64,6 +67,9 @@ class SaleModel {
     required this.amountPaid,
     required this.changeGiven,
     required this.isCancelled,
+    this.isCreditSale = false,
+    this.customerName = '',
+    this.creditAmount = 0.0,
   });
 
   factory SaleModel.fromEntity(Sale sale) {
@@ -78,6 +84,9 @@ class SaleModel {
       amountPaid: sale.amountPaid,
       changeGiven: sale.changeGiven,
       isCancelled: sale.isCancelled,
+      isCreditSale: sale.isCreditSale,
+      customerName: sale.customerName,
+      creditAmount: sale.creditAmount,
     );
   }
 
@@ -93,6 +102,9 @@ class SaleModel {
       amountPaid: amountPaid,
       changeGiven: changeGiven,
       isCancelled: isCancelled,
+      isCreditSale: isCreditSale,
+      customerName: customerName,
+      creditAmount: creditAmount,
     );
   }
 }
@@ -174,13 +186,16 @@ class SaleModelAdapter extends TypeAdapter<SaleModel> {
       changeGiven: (fields[7] as num?)?.toDouble() ?? 0.0,
       isCancelled: (fields[8] as bool?) ?? false,
       discountAmount: (fields[9] as num?)?.toDouble() ?? 0.0,
+      isCreditSale: (fields[10] as bool?) ?? false,
+      customerName: (fields[11] as String?) ?? '',
+      creditAmount: (fields[12] as num?)?.toDouble() ?? 0.0,
     );
   }
 
   @override
   void write(BinaryWriter writer, SaleModel obj) {
     writer
-      ..writeByte(10)
+      ..writeByte(13)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -200,7 +215,13 @@ class SaleModelAdapter extends TypeAdapter<SaleModel> {
       ..writeByte(8)
       ..write(obj.isCancelled)
       ..writeByte(9)
-      ..write(obj.discountAmount);
+      ..write(obj.discountAmount)
+      ..writeByte(10)
+      ..write(obj.isCreditSale)
+      ..writeByte(11)
+      ..write(obj.customerName)
+      ..writeByte(12)
+      ..write(obj.creditAmount);
   }
 
   @override

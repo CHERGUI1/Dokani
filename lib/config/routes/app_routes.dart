@@ -1,5 +1,7 @@
 import 'package:go_router/go_router.dart';
+import '../../features/audit_log/presentation/pages/audit_log_page.dart';
 import '../../features/billing/presentation/pages/home_page.dart';
+import '../../features/credit/presentation/pages/credit_book_page.dart';
 import '../../features/product/presentation/pages/product_list_page.dart';
 import '../../features/product/presentation/pages/add_product_page.dart';
 import '../../features/product/presentation/pages/edit_product_page.dart';
@@ -34,6 +36,14 @@ final router = GoRouter(
     GoRoute(
       path: '/sales',
       builder: (context, state) => const SalesReportPage(),
+    ),
+    GoRoute(
+      path: '/credits',
+      builder: (context, state) => const CreditBookPage(),
+    ),
+    GoRoute(
+      path: '/audit-log',
+      builder: (context, state) => const AuditLogPage(),
     ),
     GoRoute(
       path: '/products',

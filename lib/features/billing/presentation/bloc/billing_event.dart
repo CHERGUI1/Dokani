@@ -61,6 +61,9 @@ class ConfirmSaleEvent extends BillingEvent {
   final bool withPrint;
   final double discountAmount;
   final double amountPaid;
+  final String? creditCustomerId;
+  final String? creditCustomerName;
+  final String? creditNote;
   final String? shopName;
   final String? address1;
   final String? address2;
@@ -72,6 +75,9 @@ class ConfirmSaleEvent extends BillingEvent {
     this.withPrint = false,
     this.discountAmount = 0.0,
     this.amountPaid = 0.0,
+    this.creditCustomerId,
+    this.creditCustomerName,
+    this.creditNote,
     this.shopName,
     this.address1,
     this.address2,
@@ -85,6 +91,9 @@ class ConfirmSaleEvent extends BillingEvent {
         withPrint,
         discountAmount,
         amountPaid,
+        creditCustomerId,
+        creditCustomerName,
+        creditNote,
         shopName,
         address1,
         address2,

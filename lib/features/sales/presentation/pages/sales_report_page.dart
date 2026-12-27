@@ -189,6 +189,14 @@ class _SalesReportPageState extends State<SalesReportPage> {
                       valueColor: Colors.green[700],
                     ),
                   ],
+                  if (sale.isCreditSale) ...[
+                    const SizedBox(height: 4),
+                    _summaryRow(
+                      '${context.tr('creditBadge')} (${sale.customerName})',
+                      '${sale.creditAmount.toStringAsFixed(2)} ${context.tr('currency')}',
+                      valueColor: const Color(0xFFB45309),
+                    ),
+                  ],
                   if (sale.amountPaid > 0) ...[
                     const SizedBox(height: 4),
                     _summaryRow(
@@ -283,6 +291,13 @@ class _SalesReportPageState extends State<SalesReportPage> {
           icon: Icon(Icons.arrow_back, color: primaryColor),
           onPressed: () => context.pop(),
         ),
+        actions: [
+          IconButton(
+            icon: Icon(Icons.history_rounded, color: primaryColor),
+            tooltip: context.tr('auditLogTitle'),
+            onPressed: () => context.push('/audit-log'),
+          ),
+        ],
       ),
       body: BlocConsumer<SalesBloc, SalesState>(
         listenWhen: (prev, curr) =>
@@ -1430,8 +1445,18 @@ class _SalesReportPageState extends State<SalesReportPage> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                timeStr,
-                style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                sale.isCreditSale
+                    ? '$timeStr · ${context.tr('creditBadge')}: ${sale.customerName}'
+                    : timeStr,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: sale.isCreditSale
+                      ? const Color(0xFFB45309)
+                      : Colors.grey[600],
+                  fontWeight: sale.isCreditSale
+                      ? FontWeight.w600
+                      : FontWeight.normal,
+                ),
               ),
               if (sale.isCancelled)
                 Text(
