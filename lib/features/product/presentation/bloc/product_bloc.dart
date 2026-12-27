@@ -1,5 +1,6 @@
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
+import '../../../../core/utils/local_image_cache.dart';
 import '../../../audit_log/data/repositories/audit_log_repository.dart';
 import '../../../audit_log/domain/entities/audit_log_entry.dart';
 import '../../domain/entities/product.dart';
@@ -49,6 +50,12 @@ class ProductBloc extends Bloc<ProductEvent, ProductState> {
       (failure) => emit(state.copyWith(
           status: ProductStatus.error, message: failure.message)),
       (_) {
+        if (event.product.imageUrl.trim().isNotEmpty) {
+          LocalImageCache.cacheFromUrl(
+            productId: event.product.id,
+            imageUrl: event.product.imageUrl,
+          );
+        }
         auditLogRepository?.append(
           type: AuditEventType.productAdded,
           title: event.product.name,
@@ -74,6 +81,16 @@ class ProductBloc extends Bloc<ProductEvent, ProductState> {
       (failure) => emit(state.copyWith(
           status: ProductStatus.error, message: failure.message)),
       (_) {
+        if (event.product.imageUrl.trim().isNotEmpty) {
+          if (previous?.imageUrl != event.product.imageUrl) {
+            LocalImageCache.cacheFromUrl(
+              productId: event.product.id,
+              imageUrl: event.product.imageUrl,
+            );
+          }
+        } else {
+          LocalImageCache.deleteCachedImage(event.product.id);
+        }
         final detailParts = <String>[];
         if (previous != null) {
           if (previous.price != event.product.price) {
@@ -112,6 +129,7 @@ class ProductBloc extends Bloc<ProductEvent, ProductState> {
       (failure) => emit(state.copyWith(
           status: ProductStatus.error, message: failure.message)),
       (_) {
+        LocalImageCache.deleteCachedImage(event.id);
         auditLogRepository?.append(
           type: AuditEventType.productDeleted,
           title: target?.name ?? event.id,

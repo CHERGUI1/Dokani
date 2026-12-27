@@ -1038,7 +1038,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           if (item.product.imageUrl.isNotEmpty) ...[
-            ProductThumbnail(imageUrl: item.product.imageUrl, size: 42),
+            ProductThumbnail(
+              productId: item.product.id,
+              imageUrl: item.product.imageUrl,
+              size: 42,
+            ),
             const SizedBox(width: 10),
           ],
           Expanded(
@@ -1781,6 +1785,7 @@ class _ProductSearchSheetState extends State<_ProductSearchSheet> {
                       child: ListTile(
                         leading: product.imageUrl.isNotEmpty
                             ? ProductThumbnail(
+                                productId: product.id,
                                 imageUrl: product.imageUrl,
                                 size: 44,
                               )

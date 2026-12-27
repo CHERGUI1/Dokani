@@ -146,7 +146,11 @@ class _EditProductPageState extends State<EditProductPage> {
                     padding: const EdgeInsets.only(bottom: 16),
                     child: Row(
                       children: [
-                        ProductThumbnail(imageUrl: _imageUrl, size: 64),
+                        ProductThumbnail(
+                          productId: widget.product.id,
+                          imageUrl: _imageUrl,
+                          size: 64,
+                        ),
                         const SizedBox(width: 12),
                         TextButton.icon(
                           onPressed: () => setState(() => _imageUrl = ''),

@@ -217,6 +217,7 @@ class _ProductListPageState extends State<ProductListPage> {
                         children: [
                           if (product.imageUrl.isNotEmpty) ...[
                             ProductThumbnail(
+                              productId: product.id,
                               imageUrl: product.imageUrl,
                               size: 50,
                             ),
