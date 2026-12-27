@@ -331,6 +331,10 @@ class AppLocalizations {
       'autoFilledSuccess': 'تم العثور على المنتج وملء بياناته تلقائياً!',
       'onlineLookupNotFound': 'لم يُعثر على هذا الباركود في القاعدة العالمية؛ أدخل الاسم يدوياً.',
       'removeImage': 'إزالة الصورة',
+      'searchOnlineByName': 'بحث بالاسم في القاعدة العالمية',
+      'searchOnlineByNameHint': 'اكتب الاسم (مثل Nivea أو Sidi Ali) واضغط أيقونة البحث لجلب الصورة والاسم',
+      'onlineNameSearchFieldHint': 'مثال: Nivea، Garnier، Sidi Ali...',
+      'searchBtn': 'بحث',
     },
     'fr': {
       // General & Currency
@@ -652,6 +656,10 @@ class AppLocalizations {
       'autoFilledSuccess': 'Produit trouvé et rempli automatiquement !',
       'onlineLookupNotFound': 'Code-barres introuvable en ligne ; saisissez le nom manuellement.',
       'removeImage': 'Retirer l\'image',
+      'searchOnlineByName': 'Rechercher par nom en ligne',
+      'searchOnlineByNameHint': 'Tapez un nom (ex: Nivea, Sidi Ali) et appuyez sur l\'icône pour remplir photo & nom',
+      'onlineNameSearchFieldHint': 'ex: Nivea, Garnier, Sidi Ali...',
+      'searchBtn': 'Chercher',
     },
   };
 
