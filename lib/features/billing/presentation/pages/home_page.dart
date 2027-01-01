@@ -18,6 +18,18 @@ import '../../../../core/widgets/primary_button.dart';
 import '../../../../core/widgets/product_thumbnail.dart';
 import '../../domain/entities/cart_item.dart';
 
+/// Retail barcode formats with mandatory mathematical checksums.
+/// Excludes checksum-less formats (ITF, Codabar, Code-39) that can misread
+/// 1-2 digits on blurry/low-light phone cameras.
+const List<BarcodeFormat> _checksumBarcodeFormats = [
+  BarcodeFormat.ean13,
+  BarcodeFormat.ean8,
+  BarcodeFormat.upcA,
+  BarcodeFormat.upcE,
+  BarcodeFormat.code128,
+  BarcodeFormat.qrCode,
+];
+
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
@@ -32,6 +44,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     detectionTimeoutMs: 250,
     returnImage: false,
     autoZoom: true,
+    formats: _checksumBarcodeFormats,
   );
 
   bool _isCameraOn = !kIsWeb;
@@ -45,6 +58,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   // Cooldown mapping to prevent rapid firing of the same barcode
   final Map<String, DateTime> _lastScanTimes = {};
+
+  // Non-blocking floating toast state (never covers the bottom Checkout button)
+  Timer? _toastTimer;
+  String? _toastMessage;
+  Color _toastColor = Colors.red;
+  String? _toastMissingBarcode;
 
   @override
   void initState() {
@@ -132,9 +151,35 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _toastTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _scannerController.dispose();
     super.dispose();
+  }
+
+  void _showTopToast({
+    required String message,
+    required Color color,
+    String? missingBarcode,
+    Duration duration = const Duration(milliseconds: 2800),
+  }) {
+    _toastTimer?.cancel();
+    if (!mounted) return;
+    setState(() {
+      _toastMessage = message;
+      _toastColor = color;
+      _toastMissingBarcode = missingBarcode;
+    });
+    _toastTimer = Timer(duration, _dismissTopToast);
+  }
+
+  void _dismissTopToast() {
+    _toastTimer?.cancel();
+    if (!mounted || _toastMessage == null) return;
+    setState(() {
+      _toastMessage = null;
+      _toastMissingBarcode = null;
+    });
   }
 
   Future<void> _vibrate({int duration = 60}) async {
@@ -173,6 +218,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   Future<T?> _pushRoute<T>(String path, {Object? extra}) async {
+    _dismissTopToast();
     _isRouteActive = false;
     if (_isFlashOn) {
       setState(() => _isFlashOn = false);
@@ -240,16 +286,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   void _showAddedBanner(BuildContext context, String name) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text('${context.tr('productAddedToCart')}: $name'),
-          duration: const Duration(seconds: 1),
-          backgroundColor: Colors.green,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+    _showTopToast(
+      message: '${context.tr('productAddedToCart')}: $name',
+      color: Colors.green.shade700,
+      duration: const Duration(milliseconds: 1400),
+    );
   }
 
   Future<void> _showQuickAmountDialog(BuildContext context) async {
@@ -371,27 +412,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     ? state.error!.substring('barcodeNotFound:'.length)
                     : null;
 
-                ScaffoldMessenger.of(context)
-                  ..hideCurrentSnackBar()
-                  ..showSnackBar(
-                    SnackBar(
-                      content:
-                          Text(_resolveErrorMessage(context, state.error!)),
-                      backgroundColor: isWarning ? Colors.orange : Colors.red,
-                      behavior: SnackBarBehavior.floating,
-                      duration: Duration(seconds: isNotFound ? 4 : 3),
-                      action: isNotFound && missingCode != null
-                          ? SnackBarAction(
-                              label: context.tr('quickAddAction'),
-                              textColor: Colors.white,
-                              backgroundColor:
-                                  Colors.black.withValues(alpha: 0.25),
-                              onPressed: () =>
-                                  _openQuickAddForMissingBarcode(missingCode),
-                            )
-                          : null,
-                    ),
-                  );
+                _showTopToast(
+                  message: _resolveErrorMessage(context, state.error!),
+                  color: isWarning ? Colors.orange.shade800 : Colors.red.shade700,
+                  missingBarcode: isNotFound ? missingCode : null,
+                  duration: Duration(milliseconds: isNotFound ? 3000 : 2400),
+                );
               }
             },
           ),
@@ -427,6 +453,98 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               right: 0,
               bottom: 0,
               child: _buildBottomPanel(),
+            ),
+
+            // NON-BLOCKING FLOATING SCANNER TOAST (never covers Checkout button)
+            Positioned(
+              top: scannerHeight - 62,
+              left: 12,
+              right: 12,
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 180),
+                child: _toastMessage == null
+                    ? const SizedBox.shrink()
+                    : Material(
+                        key: ValueKey(_toastMessage),
+                        color: Colors.transparent,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _toastColor,
+                            borderRadius: BorderRadius.circular(14),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Colors.black38,
+                                blurRadius: 10,
+                                offset: Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  _toastMessage!,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              if (_toastMissingBarcode != null) ...[
+                                const SizedBox(width: 8),
+                                InkWell(
+                                  onTap: () {
+                                    final code = _toastMissingBarcode!;
+                                    _dismissTopToast();
+                                    _openQuickAddForMissingBarcode(code);
+                                  },
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color:
+                                          Colors.black.withValues(alpha: 0.28),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      context.tr('quickAddAction'),
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(width: 4),
+                              InkWell(
+                                onTap: _dismissTopToast,
+                                borderRadius: BorderRadius.circular(12),
+                                child: const Padding(
+                                  padding: EdgeInsets.all(4),
+                                  child: Icon(
+                                    Icons.close,
+                                    color: Colors.white70,
+                                    size: 16,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+              ),
             ),
           ],
         ),

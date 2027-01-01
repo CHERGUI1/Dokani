@@ -7,6 +7,17 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:vibration/vibration.dart';
 import '../../../../core/localization/app_localizations.dart';
 
+/// Retail barcode formats with mandatory mathematical checksums to avoid
+/// blurry 1-2 digit misreads from checksum-less formats (ITF, Codabar, Code-39).
+const List<BarcodeFormat> _scannerChecksumFormats = [
+  BarcodeFormat.ean13,
+  BarcodeFormat.ean8,
+  BarcodeFormat.upcA,
+  BarcodeFormat.upcE,
+  BarcodeFormat.code128,
+  BarcodeFormat.qrCode,
+];
+
 class ScannerPage extends StatefulWidget {
   const ScannerPage({super.key});
 
@@ -21,6 +32,7 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
     detectionTimeoutMs: 250,
     returnImage: false,
     autoZoom: true,
+    formats: _scannerChecksumFormats,
   );
   bool _isScanned = false;
   bool _isFlashOn = false;
