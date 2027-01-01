@@ -7,16 +7,6 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:vibration/vibration.dart';
 import '../../../../core/localization/app_localizations.dart';
 
-const List<BarcodeFormat> _scannerRetailFormats = [
-  BarcodeFormat.ean13,
-  BarcodeFormat.ean8,
-  BarcodeFormat.upcA,
-  BarcodeFormat.upcE,
-  BarcodeFormat.code128,
-  BarcodeFormat.code39,
-  BarcodeFormat.qrCode,
-];
-
 class ScannerPage extends StatefulWidget {
   const ScannerPage({super.key});
 
@@ -28,8 +18,9 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
   final MobileScannerController controller = MobileScannerController(
     autoStart: false,
     detectionSpeed: DetectionSpeed.normal,
+    detectionTimeoutMs: 250,
     returnImage: false,
-    formats: _scannerRetailFormats,
+    autoZoom: true,
   );
   bool _isScanned = false;
   bool _isFlashOn = false;
@@ -38,10 +29,6 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
   int _zoomIndex = 0;
   static const List<double> _zoomScales = [0.0, 0.25, 0.5];
   static const List<String> _zoomLabels = ['1x', '1.5x', '2x'];
-
-  // 2-frame consensus filter so we never save a misread barcode on poor cameras
-  String? _candidateCode;
-  DateTime? _candidateTime;
 
   @override
   void initState() {
@@ -114,19 +101,10 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
   void _onDetect(BarcodeCapture capture) async {
     if (_isScanned) return;
     final List<Barcode> barcodes = capture.barcodes;
-    final now = DateTime.now();
 
     for (final barcode in barcodes) {
       final rawValue = barcode.rawValue?.trim();
       if (rawValue != null && rawValue.isNotEmpty) {
-        if (_candidateCode != rawValue ||
-            _candidateTime == null ||
-            now.difference(_candidateTime!).inMilliseconds > 800) {
-          _candidateCode = rawValue;
-          _candidateTime = now;
-          break;
-        }
-
         _isScanned = true;
         if (!kIsWeb) {
           try {
@@ -230,7 +208,6 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
               else
                 MobileScanner(
                   controller: controller,
-                  scanWindow: scanWindow,
                   tapToFocus: true,
                   onDetect: _onDetect,
                   errorBuilder: (context, error) => _buildScannerErrorView(

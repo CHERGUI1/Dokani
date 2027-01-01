@@ -18,16 +18,6 @@ import '../../../../core/widgets/primary_button.dart';
 import '../../../../core/widgets/product_thumbnail.dart';
 import '../../domain/entities/cart_item.dart';
 
-const List<BarcodeFormat> _retailBarcodeFormats = [
-  BarcodeFormat.ean13,
-  BarcodeFormat.ean8,
-  BarcodeFormat.upcA,
-  BarcodeFormat.upcE,
-  BarcodeFormat.code128,
-  BarcodeFormat.code39,
-  BarcodeFormat.qrCode,
-];
-
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
@@ -39,8 +29,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   final MobileScannerController _scannerController = MobileScannerController(
     autoStart: false,
     detectionSpeed: DetectionSpeed.normal,
+    detectionTimeoutMs: 250,
     returnImage: false,
-    formats: _retailBarcodeFormats,
+    autoZoom: true,
   );
 
   bool _isCameraOn = !kIsWeb;
@@ -54,9 +45,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   // Cooldown mapping to prevent rapid firing of the same barcode
   final Map<String, DateTime> _lastScanTimes = {};
-  // 2-frame consensus filter to avoid blurry misreads on low-end cameras
-  String? _candidateCode;
-  DateTime? _candidateTime;
 
   @override
   void initState() {
@@ -172,17 +160,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           continue;
         }
 
-        // Require 2 matching detections within 800ms to prevent blurry misreads
-        if (_candidateCode != rawValue ||
-            _candidateTime == null ||
-            now.difference(_candidateTime!).inMilliseconds > 800) {
-          _candidateCode = rawValue;
-          _candidateTime = now;
-          break;
-        }
-
-        _candidateCode = null;
-        _candidateTime = null;
         _lastScanTimes[rawValue] = now;
 
         await _vibrate(duration: 80);
@@ -495,7 +472,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       )
                     : MobileScanner(
                         controller: _scannerController,
-                        scanWindow: scanWindow,
                         tapToFocus: true,
                         onDetect: _onDetect,
                         errorBuilder: (context, error) {
