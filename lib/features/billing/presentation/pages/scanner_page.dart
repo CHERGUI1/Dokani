@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:go_router/go_router.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:vibration/vibration.dart';
 import '../../../../core/localization/app_localizations.dart';
 
@@ -22,14 +24,17 @@ class ScannerPage extends StatefulWidget {
   State<ScannerPage> createState() => _ScannerPageState();
 }
 
-class _ScannerPageState extends State<ScannerPage> {
+class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
   final MobileScannerController controller = MobileScannerController(
+    autoStart: false,
     detectionSpeed: DetectionSpeed.normal,
     returnImage: false,
     formats: _scannerRetailFormats,
   );
   bool _isScanned = false;
   bool _isFlashOn = false;
+  bool _isRequestingPermission = false;
+  bool _permissionDenied = false;
   int _zoomIndex = 0;
   static const List<double> _zoomScales = [0.0, 0.25, 0.5];
   static const List<String> _zoomLabels = ['1x', '1.5x', '2x'];
@@ -39,7 +44,69 @@ class _ScannerPageState extends State<ScannerPage> {
   DateTime? _candidateTime;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _startCameraSafely();
+    });
+  }
+
+  Future<void> _startCameraSafely() async {
+    if (!mounted) return;
+    if (!kIsWeb) {
+      if (_isRequestingPermission) return;
+      _isRequestingPermission = true;
+      PermissionStatus status;
+      try {
+        status = await Permission.camera.status;
+        if (!status.isGranted) {
+          status = await Permission.camera.request();
+        }
+      } catch (_) {
+        status = PermissionStatus.granted;
+      } finally {
+        _isRequestingPermission = false;
+      }
+      if (!mounted) return;
+      if (!status.isGranted) {
+        setState(() => _permissionDenied = true);
+        return;
+      }
+      if (_permissionDenied) {
+        setState(() => _permissionDenied = false);
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted) return;
+      }
+    }
+
+    if (controller.value.isRunning || controller.value.isStarting) return;
+    try {
+      await controller.start();
+    } catch (e) {
+      debugPrint('ScannerPage start error: $e');
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_isRequestingPermission) return;
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused) {
+      if (controller.value.isRunning) {
+        unawaited(controller.stop());
+      }
+      if (mounted && _isFlashOn) {
+        setState(() => _isFlashOn = false);
+      }
+    } else if (state == AppLifecycleState.resumed) {
+      unawaited(_startCameraSafely());
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     controller.dispose();
     super.dispose();
   }
@@ -82,7 +149,9 @@ class _ScannerPageState extends State<ScannerPage> {
     setState(() {
       _zoomIndex = (_zoomIndex + 1) % _zoomScales.length;
     });
-    controller.setZoomScale(_zoomScales[_zoomIndex]);
+    if (controller.value.isRunning) {
+      unawaited(controller.setZoomScale(_zoomScales[_zoomIndex]).catchError((_) {}));
+    }
   }
 
   Future<void> _showManualInputDialog() async {
@@ -127,8 +196,9 @@ class _ScannerPageState extends State<ScannerPage> {
             ),
             tooltip: context.tr('toggleFlash'),
             onPressed: () {
+              if (!controller.value.isRunning) return;
               setState(() => _isFlashOn = !_isFlashOn);
-              controller.toggleTorch();
+              unawaited(controller.toggleTorch().catchError((_) {}));
             },
           ),
           IconButton(
@@ -151,42 +221,61 @@ class _ScannerPageState extends State<ScannerPage> {
 
           return Stack(
             children: [
-              MobileScanner(
-                controller: controller,
-                scanWindow: scanWindow,
-                onDetect: _onDetect,
-              ),
-              Positioned.fromRect(
-                rect: scanWindow,
-                child: Container(
-                  decoration: BoxDecoration(
-                    border: Border.all(color: Colors.greenAccent, width: 2),
-                    borderRadius: BorderRadius.circular(16),
+              if (_permissionDenied)
+                _buildScannerErrorView(
+                  context,
+                  isPermissionError: true,
+                  details: null,
+                )
+              else
+                MobileScanner(
+                  controller: controller,
+                  scanWindow: scanWindow,
+                  tapToFocus: true,
+                  onDetect: _onDetect,
+                  errorBuilder: (context, error) => _buildScannerErrorView(
+                    context,
+                    isPermissionError: error.errorCode ==
+                        MobileScannerErrorCode.permissionDenied,
+                    details:
+                        '${error.errorCode.name}${error.errorDetails?.message != null ? ': ${error.errorDetails!.message}' : ''}',
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(6.0),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
+                ),
+              if (!_permissionDenied)
+                Positioned.fromRect(
+                  rect: scanWindow,
+                  child: IgnorePointer(
+                    child: Container(
+                      decoration: BoxDecoration(
+                        border:
+                            Border.all(color: Colors.greenAccent, width: 2),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(6.0),
+                        child: Column(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            _corner(),
-                            _corner(),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                _corner(),
+                                _corner(),
+                              ],
+                            ),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                _corner(),
+                                _corner(),
+                              ],
+                            ),
                           ],
                         ),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            _corner(),
-                            _corner(),
-                          ],
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
-              ),
               Positioned(
                 bottom: 40,
                 left: 20,
@@ -231,8 +320,9 @@ class _ScannerPageState extends State<ScannerPage> {
                                 fontSize: 13, fontWeight: FontWeight.bold),
                           ),
                           onPressed: () {
+                            if (!controller.value.isRunning) return;
                             setState(() => _isFlashOn = !_isFlashOn);
-                            controller.toggleTorch();
+                            unawaited(controller.toggleTorch().catchError((_) {}));
                           },
                         ),
                         ElevatedButton.icon(
@@ -260,6 +350,79 @@ class _ScannerPageState extends State<ScannerPage> {
             ],
           );
         },
+      ),
+    );
+  }
+
+  Widget _buildScannerErrorView(
+    BuildContext context, {
+    required bool isPermissionError,
+    required String? details,
+  }) {
+    final primaryColor = Theme.of(context).primaryColor;
+    return Container(
+      color: const Color(0xFF1E293B),
+      padding: const EdgeInsets.all(24),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.no_photography_rounded,
+                color: Colors.amberAccent, size: 42),
+            const SizedBox(height: 12),
+            Text(
+              isPermissionError
+                  ? context.tr('cameraPermissionDenied')
+                  : context.tr('cameraErrorTitle'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 16,
+              ),
+            ),
+            if (details != null && details.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                details,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white60, fontSize: 12),
+              ),
+            ],
+            const SizedBox(height: 16),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 10,
+              runSpacing: 8,
+              children: [
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: primaryColor,
+                    foregroundColor: Colors.white,
+                  ),
+                  icon: const Icon(Icons.refresh, size: 18),
+                  label: Text(context.tr('retry')),
+                  onPressed: () async {
+                    try {
+                      await controller.stop();
+                    } catch (_) {}
+                    await _startCameraSafely();
+                  },
+                ),
+                if (isPermissionError)
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      side: const BorderSide(color: Colors.white54),
+                    ),
+                    icon: const Icon(Icons.settings, size: 18),
+                    label: Text(context.tr('openSettings')),
+                    onPressed: () => openAppSettings(),
+                  ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

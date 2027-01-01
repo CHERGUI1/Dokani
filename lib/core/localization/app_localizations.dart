@@ -49,6 +49,10 @@ class AppLocalizations {
       'cameraOffTitle': 'الكاميرا متوقفة',
       'cameraOffSubtitle': 'قم بتشغيل الكاميرا لمسح باركود المنتجات تلقائياً.',
       'turnOnCamera': 'تشغيل الكاميرا',
+      'cameraErrorTitle': 'تعذر تشغيل الكاميرا',
+      'cameraPermissionDenied': 'يرجى منح صلاحية الكاميرا من إعدادات الهاتف',
+      'retry': 'إعادة المحاولة',
+      'openSettings': 'فتح الإعدادات',
       'alignBarcode': 'وجّه الباركود داخل الإطار',
       'clearCartTitle': 'تفريغ السلة',
       'clearCartMessage': 'هل أنت متأكد من حذف جميع المنتجات من السلة؟',
@@ -370,6 +374,11 @@ class AppLocalizations {
       'cameraOffSubtitle':
           'Activez la caméra pour scanner automatiquement les articles.',
       'turnOnCamera': 'Activer la caméra',
+      'cameraErrorTitle': 'Impossible de démarrer la caméra',
+      'cameraPermissionDenied':
+          'Veuillez autoriser la caméra dans les paramètres',
+      'retry': 'Réessayer',
+      'openSettings': 'Ouvrir les paramètres',
       'alignBarcode': 'Alignez le code-barres dans le cadre',
       'clearCartTitle': 'Vider le panier',
       'clearCartMessage':

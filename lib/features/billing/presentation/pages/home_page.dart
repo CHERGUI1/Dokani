@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:vibration/vibration.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
@@ -35,7 +37,7 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   final MobileScannerController _scannerController = MobileScannerController(
-    autoStart: !kIsWeb,
+    autoStart: false,
     detectionSpeed: DetectionSpeed.normal,
     returnImage: false,
     formats: _retailBarcodeFormats,
@@ -44,6 +46,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   bool _isCameraOn = !kIsWeb;
   bool _isFlashOn = false;
   bool _isRouteActive = true;
+  bool _isRequestingPermission = false;
+  bool _cameraPermissionPermanentlyDenied = false;
   int _zoomLevelIndex = 0; // 0 => 1x (0.0), 1 => 1.5x (0.25), 2 => 2x (0.5)
   static const List<double> _zoomScales = [0.0, 0.25, 0.5];
   static const List<String> _zoomLabels = ['1x', '1.5x', '2x'];
@@ -58,19 +62,83 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (!kIsWeb && _isCameraOn) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _startCameraSafely();
+      });
+    }
+  }
+
+  Future<void> _startCameraSafely() async {
+    if (!mounted || !_isRouteActive || !_isCameraOn) return;
+
+    if (!kIsWeb) {
+      if (_isRequestingPermission) return;
+      _isRequestingPermission = true;
+      PermissionStatus status;
+      try {
+        status = await Permission.camera.status;
+        if (!status.isGranted) {
+          status = await Permission.camera.request();
+        }
+      } catch (_) {
+        status = PermissionStatus.granted;
+      } finally {
+        _isRequestingPermission = false;
+      }
+
+      if (!mounted || !_isRouteActive || !_isCameraOn) return;
+
+      if (!status.isGranted) {
+        setState(() {
+          _cameraPermissionPermanentlyDenied =
+              status.isPermanentlyDenied || status.isRestricted;
+        });
+        return;
+      }
+
+      if (_cameraPermissionPermanentlyDenied) {
+        setState(() => _cameraPermissionPermanentlyDenied = false);
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted || !_isRouteActive || !_isCameraOn) return;
+      }
+    }
+
+    if (_scannerController.value.isRunning ||
+        _scannerController.value.isStarting) {
+      return;
+    }
+
+    try {
+      await _scannerController.start();
+      if (mounted && _zoomLevelIndex > 0 && _scannerController.value.isRunning) {
+        await _scannerController.setZoomScale(_zoomScales[_zoomLevelIndex]);
+      }
+    } catch (e) {
+      debugPrint('MobileScanner start error: $e');
+    }
+  }
+
+  Future<void> _restartCamera() async {
+    try {
+      await _scannerController.stop();
+    } catch (_) {}
+    await _startCameraSafely();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (!_isRouteActive || !_isCameraOn) return;
+    if (!_isRouteActive || !_isCameraOn || _isRequestingPermission) return;
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused) {
-      _scannerController.stop();
+      if (_scannerController.value.isRunning) {
+        unawaited(_scannerController.stop());
+      }
       if (mounted && _isFlashOn) {
         setState(() => _isFlashOn = false);
       }
     } else if (state == AppLifecycleState.resumed) {
-      _scannerController.start();
+      unawaited(_startCameraSafely());
     }
   }
 
@@ -132,15 +200,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (_isFlashOn) {
       setState(() => _isFlashOn = false);
     }
-    await _scannerController.stop();
+    try {
+      await _scannerController.stop();
+    } catch (_) {}
     if (!mounted) return null;
     final result = await context.push<T>(path, extra: extra);
     _isRouteActive = true;
     if (_isCameraOn && mounted) {
-      await _scannerController.start();
-      if (_zoomLevelIndex > 0) {
-        _scannerController.setZoomScale(_zoomScales[_zoomLevelIndex]);
-      }
+      await _startCameraSafely();
     }
     return result;
   }
@@ -159,7 +226,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     setState(() {
       _zoomLevelIndex = (_zoomLevelIndex + 1) % _zoomScales.length;
     });
-    _scannerController.setZoomScale(_zoomScales[_zoomLevelIndex]);
+    if (_scannerController.value.isRunning) {
+      unawaited(
+        _scannerController
+            .setZoomScale(_zoomScales[_zoomLevelIndex])
+            .catchError((_) {}),
+      );
+    }
   }
 
   Future<void> _handleProductTap(BuildContext context, Product product,
@@ -415,11 +488,25 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             fit: StackFit.expand,
             children: [
               if (_isCameraOn)
-                MobileScanner(
-                  controller: _scannerController,
-                  scanWindow: scanWindow,
-                  onDetect: _onDetect,
-                )
+                _cameraPermissionPermanentlyDenied
+                    ? _buildCameraErrorState(
+                        isPermissionError: true,
+                        details: null,
+                      )
+                    : MobileScanner(
+                        controller: _scannerController,
+                        scanWindow: scanWindow,
+                        tapToFocus: true,
+                        onDetect: _onDetect,
+                        errorBuilder: (context, error) {
+                          return _buildCameraErrorState(
+                            isPermissionError: error.errorCode ==
+                                MobileScannerErrorCode.permissionDenied,
+                            details:
+                                '${error.errorCode.name}${error.errorDetails?.message != null ? ': ${error.errorDetails!.message}' : ''}',
+                          );
+                        },
+                      )
               else
                 _buildCameraOffState(),
 
@@ -437,14 +524,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                           icon:
                               _isCameraOn ? Icons.videocam : Icons.videocam_off,
                           onPressed: () {
+                            final nextOn = !_isCameraOn;
                             setState(() {
-                              _isCameraOn = !_isCameraOn;
-                              if (!_isCameraOn) _isFlashOn = false;
+                              _isCameraOn = nextOn;
+                              if (!nextOn) _isFlashOn = false;
                             });
-                            if (_isCameraOn) {
-                              _scannerController.start();
+                            if (nextOn) {
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                _startCameraSafely();
+                              });
                             } else {
-                              _scannerController.stop();
+                              unawaited(
+                                _scannerController.stop().catchError((_) {}),
+                              );
                             }
                           },
                         ),
@@ -458,8 +550,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                 ? Colors.amber.withValues(alpha: 0.85)
                                 : null,
                             onPressed: () {
+                              if (!_scannerController.value.isRunning) return;
                               setState(() => _isFlashOn = !_isFlashOn);
-                              _scannerController.toggleTorch();
+                              unawaited(
+                                _scannerController
+                                    .toggleTorch()
+                                    .catchError((_) {}),
+                              );
                             },
                           ),
                           const SizedBox(width: 6),
@@ -500,21 +597,23 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               ),
 
               // Central Overlay Bounding Box matching scanWindow
-              if (_isCameraOn)
+              if (_isCameraOn && !_cameraPermissionPermanentlyDenied)
                 Positioned.fromRect(
                   rect: scanWindow,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      border: Border.all(color: Colors.white24, width: 1.5),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Stack(
-                      children: [
-                        _buildCorner(Alignment.topLeft),
-                        _buildCorner(Alignment.topRight),
-                        _buildCorner(Alignment.bottomLeft),
-                        _buildCorner(Alignment.bottomRight),
-                      ],
+                  child: IgnorePointer(
+                    child: Container(
+                      decoration: BoxDecoration(
+                        border: Border.all(color: Colors.white24, width: 1.5),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Stack(
+                        children: [
+                          _buildCorner(Alignment.topLeft),
+                          _buildCorner(Alignment.topRight),
+                          _buildCorner(Alignment.bottomLeft),
+                          _buildCorner(Alignment.bottomRight),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -606,7 +705,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     ),
                     onPressed: () {
                       setState(() => _isCameraOn = true);
-                      _scannerController.start();
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        _startCameraSafely();
+                      });
                     },
                   ),
                   OutlinedButton.icon(
@@ -625,6 +726,103 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     ),
                     onPressed: () => _showProductSearchModal(context),
                   ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCameraErrorState({
+    required bool isPermissionError,
+    required String? details,
+  }) {
+    final primaryColor = Theme.of(context).primaryColor;
+    return Container(
+      color: const Color(0xFF1E293B),
+      padding: EdgeInsets.only(
+        top: MediaQuery.of(context).padding.top + 48,
+        bottom: 24,
+        left: 16,
+        right: 16,
+      ),
+      child: Center(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.no_photography_rounded,
+                  color: Colors.amberAccent, size: 28),
+              const SizedBox(height: 6),
+              Text(
+                isPermissionError
+                    ? context.tr('cameraPermissionDenied')
+                    : context.tr('cameraErrorTitle'),
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                ),
+              ),
+              if (details != null && details.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  details,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white60, fontSize: 10),
+                ),
+              ],
+              const SizedBox(height: 8),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: primaryColor,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                    ),
+                    icon: const Icon(Icons.refresh, size: 15),
+                    label: Text(
+                      context.tr('retry'),
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 12),
+                    ),
+                    onPressed: _restartCamera,
+                  ),
+                  if (isPermissionError)
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: const BorderSide(color: Colors.white54),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                      ),
+                      icon: const Icon(Icons.settings, size: 15),
+                      label: Text(
+                        context.tr('openSettings'),
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      onPressed: () => openAppSettings(),
+                    ),
                 ],
               ),
             ],
